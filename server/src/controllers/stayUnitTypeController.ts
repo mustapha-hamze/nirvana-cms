@@ -16,6 +16,7 @@ import {
   validateNonNegativeInteger,
 } from "../validators/bookingValidators.js";
 import { ACCOMMODATION_TYPE_VALUES, INVENTORY_MODE_VALUES } from "../constants/bookingTypes.js";
+import { saveStayUnitTypeImage } from "../utils/bookingImageUpload.js";
 
 const STATUS_VALUES = StayUnitType.schema.path("status").enumValues as string[];
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
@@ -255,4 +256,19 @@ export async function deleteStayUnitType(req: Request, res: Response) {
   unitType.isDeleted = true;
   await unitType.save();
   res.status(204).send();
+}
+
+// Not scoped to a specific unit type id — mirrors uploadContentImage: a
+// gallery image can be attached mid-form, before the unit type doc exists
+// yet, then included by filename in the create/update body's `images` array.
+export async function uploadStayUnitTypeImage(req: Request, res: Response) {
+  const { application } = req.body;
+  if (!application) return res.status(400).json({ message: "application is required" });
+  if (!userIsAppAdmin(req.user!, application)) {
+    return res.status(403).json({ message: "Insufficient permissions" });
+  }
+  if (!req.file) return res.status(400).json({ message: "image is required" });
+
+  const filename = await saveStayUnitTypeImage(req.file.buffer, req.file.mimetype);
+  res.status(201).json({ filename });
 }
