@@ -229,6 +229,11 @@ export function uploadMenuItemImage(applicationId: string, file: File): Promise<
   return uploadFile('/menu-items/images', 'image', applicationId, file)
 }
 
+// Stay unit type gallery image — stored under storage/images/accommodation/unit-types.
+export function uploadStayUnitTypeImage(applicationId: string, file: File): Promise<{ filename: string }> {
+  return uploadFile('/stay-unit-types/images', 'image', applicationId, file)
+}
+
 // The QR endpoint is JWT-authenticated (admin-only), so unlike a public
 // storage file it can't be loaded via a plain <img src>/<a href> — this
 // fetches it as a Blob (reusing the same auth-header/401-refresh handling as
