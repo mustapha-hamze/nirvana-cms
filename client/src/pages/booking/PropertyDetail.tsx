@@ -6,6 +6,8 @@ import { BackIcon, HomeIcon, PlusIcon, EditIcon, TrashIcon } from '../../compone
 import PropertyModal from '../../components/booking/PropertyModal'
 import StayUnitTypeModal from '../../components/booking/StayUnitTypeModal'
 import UnitTypeUnitsPanel from '../../components/booking/UnitTypeUnitsPanel'
+import RateCalendarPanel from '../../components/booking/RateCalendarPanel'
+import AvailabilityCalendarPanel from '../../components/booking/AvailabilityCalendarPanel'
 import EmptyState from '../../components/ui/EmptyState'
 import SkeletonTable from '../../components/ui/SkeletonTable'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -190,8 +192,12 @@ export default function PropertyDetail() {
                 {tab === 'units' && app && (
                   <UnitTypeUnitsPanel applicationId={app._id} unitType={selectedUnitType} canManage={canManage} />
                 )}
-                {tab === 'rates' && <UnitTypeRatesPlaceholder />}
-                {tab === 'availability' && <UnitTypeAvailabilityPlaceholder />}
+                {tab === 'rates' && app && (
+                  <RateCalendarPanel applicationId={app._id} unitType={selectedUnitType} canManage={canManage} />
+                )}
+                {tab === 'availability' && app && (
+                  <AvailabilityCalendarPanel applicationId={app._id} unitType={selectedUnitType} canManage={canManage} />
+                )}
               </div>
             </>
           )}
@@ -296,12 +302,3 @@ function Field({ label, value }: { label: string; value: string }) {
   )
 }
 
-function UnitTypeRatesPlaceholder() {
-  const { t } = useLocale()
-  return <p className="text-sm text-muted-foreground">{t('rateCalendar.loading')}</p>
-}
-
-function UnitTypeAvailabilityPlaceholder() {
-  const { t } = useLocale()
-  return <p className="text-sm text-muted-foreground">{t('availabilityCalendar.loading')}</p>
-}

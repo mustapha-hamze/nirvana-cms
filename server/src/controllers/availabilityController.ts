@@ -38,6 +38,36 @@ export async function getAvailabilityCalendarHandler(req: Request, res: Response
   res.json({ unitType: unitTypeDoc._id, days: calendar });
 }
 
+// Not in the original endpoint list, but needed for the admin UI to know
+// which blocks exist (with their ids) so it can offer to remove one — the
+// calendar endpoint only reports a per-night status, never a block id.
+export async function getAvailabilityBlocks(req: Request, res: Response) {
+  const { application, unitType, startDate, endDate } = req.query;
+
+  if (!application) return res.status(400).json({ message: "application is required" });
+  if (!userCanAccessApplication(req.user!, application)) {
+    return res.status(403).json({ message: "Insufficient permissions" });
+  }
+  if (!unitType || !isValidObjectIdString(unitType)) {
+    return res.status(400).json({ message: "unitType must be a valid id" });
+  }
+
+  const filter: Record<string, unknown> = { application: String(application), unitType: String(unitType) };
+  try {
+    // A block overlaps the requested window if it starts before the window
+    // ends and ends after the window starts — same half-open interval test
+    // bookingAvailabilityService uses.
+    if (endDate) filter.startDate = { $lt: normalizeDateOnly(endDate) };
+    if (startDate) filter.endDate = { $gt: normalizeDateOnly(startDate) };
+  } catch (err) {
+    if (err instanceof InvalidDateRangeError) return res.status(400).json({ message: err.message });
+    throw err;
+  }
+
+  const blocks = await AvailabilityBlock.find(filter).sort({ startDate: 1 });
+  res.json(blocks);
+}
+
 export async function createAvailabilityBlock(req: Request, res: Response) {
   const { application, unitType, stayUnit, startDate, endDate, reason, notes } = req.body;
 
