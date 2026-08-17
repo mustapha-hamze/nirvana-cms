@@ -25,6 +25,12 @@ booking guests get their own, separate, `/api/frontend/auth` register/login pair
 - Deliberately simplified vs. staff auth: a single long-lived access token, no refresh
   token rotation (`RefreshToken` model stays staff-only). Acceptable for a guest booking
   session; documented as a deferred hardening item.
+- stores the guest's real, unprefixed address separately on `User.contactEmail` —
+  `email` (the composite key) is unusable as a human-facing contact address, and the
+  admin reservation views need to show staff a real email, not the login key. Discovered
+  during manual verification of the admin reservations UI (Task 12) showing the raw
+  composite string; `reservationController`'s `guest` populate selects `contactEmail`,
+  not `email`.
 
 Guests never gain access to any `/api/*` admin route — `authenticate`/`requireStaff`
 only ever accept a token that resolves to a non-`WebsiteUser` role in practice today, and
@@ -126,6 +132,18 @@ is best-effort single-replica-set optimistic protection, not a hard inventory lo
 `AvailabilityBlock`/quantity check still needs to be the source of truth `approve` reads
 again, since two `pending_approval` requests for the same last unit can both exist
 simultaneously by design (that's what approval is for) and only one can be approved.
+
+## Public booking flow — manual verification
+
+This repo has no separate public-facing website to drive end-to-end (see `SCOPE.md`) —
+`server/docs/frontend-api.txt`'s `#B1`–`#B10` section is the integration contract a
+future one builds against. In lieu of that site, the full guest flow was driven directly
+against the running dev server (`curl`) end-to-end and passed: register a guest
+(`#B1`) → list accommodations (`#B4`) → quote (`#B7`, `available:true`) → submit
+(`#B8`, lands `pending_approval`) → guest's `my-reservations` (`#B9`) shows it → staff
+sees it in the admin Reservations list/detail with the guest's real `contactEmail` →
+approve/reject each exercised from the admin UI and reflected immediately in the
+reservation's status and timeline. No step required a workaround or manual DB edit.
 
 ## Testing
 

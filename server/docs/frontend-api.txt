@@ -620,9 +620,11 @@ NOT valid here and vice versa.
 
 #B1  POST /api/frontend/auth/register?appKey=KEY
      Body: { "email", "password" (>=8 chars), "name" }
-     -> 201 { token, user: { _id, name, role, applications, status, ... } }
-        (no "email" field in the response — the stored value is namespaced
-        per application internally, not the address you registered with)
+     -> 201 { token, user: { _id, name, contactEmail, role, applications, status, ... } }
+        ("email" is never returned — the stored value is namespaced per
+        application internally for login uniqueness, not the address you
+        registered with. "contactEmail" is that address, unprefixed, safe
+        to display back to the guest.)
      409 if that email is already registered under this application.
 
 #B2  POST /api/frontend/auth/login?appKey=KEY
