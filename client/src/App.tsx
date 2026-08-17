@@ -16,6 +16,12 @@ import Tags from './pages/Tags'
 import Authors from './pages/Authors'
 import Menus from './pages/Menus'
 import MenuDetail from './pages/MenuDetail'
+import BookingDashboard from './pages/booking/BookingDashboard'
+import Properties from './pages/booking/Properties'
+import PropertyDetail from './pages/booking/PropertyDetail'
+import Amenities from './pages/booking/Amenities'
+import Reservations from './pages/booking/Reservations'
+import ReservationDetail from './pages/booking/ReservationDetail'
 import AdminLayout from './components/AdminLayout'
 
 function ProtectedRoute({ children, roles }: { children: ReactNode; roles?: string[] }) {
@@ -134,6 +140,16 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          {/* Booking module: readable by any staff role, same as Contents/
+              Pages — mutating actions (create/edit/delete/approve) are
+              gated client-side via isAppAdmin and server-side via
+              userIsAppAdmin, not by route access. */}
+          <Route path="booking" element={<BookingDashboard />} />
+          <Route path="booking/properties" element={<Properties />} />
+          <Route path="booking/properties/:propertyId" element={<PropertyDetail />} />
+          <Route path="booking/amenities" element={<Amenities />} />
+          <Route path="booking/reservations" element={<Reservations />} />
+          <Route path="booking/reservations/:reservationId" element={<ReservationDetail />} />
         </Route>
         <Route path="/" element={<RootRedirect />} />
         <Route path="*" element={<Navigate to="/login" replace />} />

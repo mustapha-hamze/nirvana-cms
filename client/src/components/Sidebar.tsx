@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useLocale } from '../i18n/useLocale'
 import type { TranslationKey } from '../i18n/types'
-import { DashboardIcon, ContentIcon, ChevronIcon, UsersIcon, GridIcon, QrCodeIcon, CloseIcon } from './icons'
+import { DashboardIcon, ContentIcon, ChevronIcon, UsersIcon, GridIcon, QrCodeIcon, CloseIcon, BedIcon } from './icons'
 
 const ALL_CONTENT_MANAGEMENT_ITEMS: { labelKey: TranslationKey; segment: string; adminOnly?: boolean }[] = [
   { labelKey: 'nav.contents', segment: 'contents' },
@@ -89,6 +89,13 @@ function SidebarNav({ appId, onNavigate }: { appId: string; onNavigate?: () => v
             {t('nav.menus')}
           </SidebarLink>
         )}
+
+        {/* Visible to ContentCreator too (read-only) — only mutating booking
+            actions are admin-gated, mirroring the server's requireStaff vs
+            userIsAppAdmin split (see routes/*Routes.ts under server/src). */}
+        <SidebarLink to={`/applications/${appId}/booking`} icon={<BedIcon size={17} />} matchNested onNavigate={onNavigate}>
+          {t('nav.booking')}
+        </SidebarLink>
       </nav>
 
       {role === 'SuperAdmin' && (
