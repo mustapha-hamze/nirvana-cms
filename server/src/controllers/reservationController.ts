@@ -5,9 +5,10 @@ import { userCanAccessApplication, userIsAppAdmin } from "../middleware/auth.js"
 import { isValidObjectIdString } from "../validators/bookingValidators.js";
 import { RESERVATION_STATUS_VALUES } from "../constants/bookingTypes.js";
 import { approveReservation, rejectReservation, cancelReservation } from "../services/bookingReservationService.js";
+import { normalizeDateOnly, InvalidDateRangeError } from "../utils/dateRange.js";
 
 export async function getReservations(req: Request, res: Response) {
-  const { application, property, unitType, status, page = "1", limit = "20" } = req.query;
+  const { application, property, unitType, status, checkInFrom, checkInTo, page = "1", limit = "20" } = req.query;
 
   if (!application) return res.status(400).json({ message: "application is required" });
   if (!userCanAccessApplication(req.user!, application)) {
@@ -27,6 +28,19 @@ export async function getReservations(req: Request, res: Response) {
   if (property) filter.property = property;
   if (unitType) filter.unitType = unitType;
   if (status) filter.status = status;
+  // Filters by the guest's check-in date — the "date" a reservation shows
+  // up under in the admin list, distinct from when it was submitted.
+  if (checkInFrom || checkInTo) {
+    const range: Record<string, Date> = {};
+    try {
+      if (checkInFrom) range.$gte = normalizeDateOnly(checkInFrom);
+      if (checkInTo) range.$lte = normalizeDateOnly(checkInTo);
+    } catch (err) {
+      if (err instanceof InvalidDateRangeError) return res.status(400).json({ message: err.message });
+      throw err;
+    }
+    filter.checkIn = range;
+  }
 
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
@@ -36,7 +50,7 @@ export async function getReservations(req: Request, res: Response) {
       .sort({ createdAt: -1 })
       .skip((pageNum - 1) * limitNum)
       .limit(limitNum)
-      .populate("guest", "name email")
+      .populate("guest", "name contactEmail")
       .populate("unitType", "translations slug")
       .populate("property", "translations slug"),
     Reservation.countDocuments(filter),
@@ -47,7 +61,7 @@ export async function getReservations(req: Request, res: Response) {
 
 export async function getReservation(req: Request, res: Response) {
   const reservation = await Reservation.findById(req.params.id)
-    .populate("guest", "name email")
+    .populate("guest", "name contactEmail")
     .populate("unitType")
     .populate("property")
     .populate("stayUnit");

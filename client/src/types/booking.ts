@@ -193,7 +193,7 @@ export type NightlyPriceSnapshot = { date: string; price: number }
 // (see reservationController.ts) — never the full document.
 export type ReservationPropertyRef = { _id: string; translations?: AccommodationPropertyTranslation[]; slug?: string }
 export type ReservationUnitTypeRef = { _id: string; translations?: StayUnitTypeTranslation[]; slug?: string }
-export type ReservationGuestRef = { _id: string; name: string; email: string }
+export type ReservationGuestRef = { _id: string; name: string; contactEmail?: string }
 
 export type Reservation = {
   _id: string

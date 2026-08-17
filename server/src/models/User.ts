@@ -5,6 +5,7 @@ import { softDeletePlugin } from '../utils/softDeletePlugin.js'
 
 export interface UserDoc extends mongoose.Document {
   email: string;
+  contactEmail?: string;
   password: string;
   name: string;
   role: string;
@@ -19,8 +20,14 @@ export interface UserDoc extends mongoose.Document {
 
 const userSchema = new mongoose.Schema<UserDoc>(
   {
-    // Staff: plain email. WebsiteUser: "[applicationId]-[email]" for tenant uniqueness.
+    // Staff: plain email. WebsiteUser: "[applicationId]-[email]" for tenant
+    // uniqueness — this makes `email` unusable as a guest's displayable
+    // contact address (see contactEmail below).
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // WebsiteUser only: the guest's real, unprefixed email — what
+    // reservationController shows admins instead of the tenant-namespaced
+    // login key. Unset for staff roles, which display `email` directly.
+    contactEmail: { type: String, lowercase: true, trim: true },
     password: { type: String, required: true, select: false },
     name: { type: String, required: true, trim: true },
     role: { type: String, enum: ROLE_VALUES, required: true },

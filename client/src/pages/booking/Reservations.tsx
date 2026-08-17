@@ -10,13 +10,21 @@ import AdminTable, { AdminTableRow, AdminTableHeadCell, EmptyResultsRow } from '
 import { TableHeader, TableBody } from '@/components/ui/table'
 import Pagination from '../../components/ui/Pagination'
 import ReservationStatusBadge from '../../components/ui/ReservationStatusBadge'
-import { SelectField } from '../../components/ui/FormField'
+import { SelectField, TextField } from '../../components/ui/FormField'
 import { getPreviewTitle } from '../../utils/translations'
-import type { Reservation, ReservationStatus, ReservationGuestRef, ReservationPropertyRef, ReservationUnitTypeRef } from '../../types/booking'
+import type {
+  Reservation,
+  ReservationStatus,
+  ReservationGuestRef,
+  ReservationPropertyRef,
+  ReservationUnitTypeRef,
+  AccommodationProperty,
+} from '../../types/booking'
 import type { PaginatedResult } from '../../types/pagination'
 import { useLocale } from '../../i18n/useLocale'
 
 type StatusFilter = ReservationStatus | 'all'
+const ALL_PROPERTIES = 'all'
 
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -26,9 +34,18 @@ export default function Reservations() {
   const { app } = useOutletContext<AdminOutletContext>()
   const { t } = useLocale()
   const [status, setStatus] = useState<StatusFilter>('all')
+  const [propertyId, setPropertyId] = useState(ALL_PROPERTIES)
+  const [checkInFrom, setCheckInFrom] = useState('')
+  const [checkInTo, setCheckInTo] = useState('')
+  const [properties, setProperties] = useState<AccommodationProperty[]>([])
   const [page, setPage] = useState(1)
   const [result, setResult] = useState<PaginatedResult<Reservation>>({ items: [], total: 0, page: 1, limit: 20, totalPages: 1 })
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!app) return
+    api.get<AccommodationProperty[]>(`/accommodation-properties?application=${app._id}`).then(setProperties)
+  }, [app])
 
   const fetchReservations = useCallback(async () => {
     if (!app) return
@@ -36,15 +53,18 @@ export default function Reservations() {
     try {
       const params = new URLSearchParams({ application: app._id, page: String(page) })
       if (status !== 'all') params.set('status', status)
+      if (propertyId !== ALL_PROPERTIES) params.set('property', propertyId)
+      if (checkInFrom) params.set('checkInFrom', checkInFrom)
+      if (checkInTo) params.set('checkInTo', checkInTo)
       const data = await api.get<PaginatedResult<Reservation>>(`/reservations?${params}`)
       setResult(data)
     } finally {
       setLoading(false)
     }
-  }, [app, status, page])
+  }, [app, status, propertyId, checkInFrom, checkInTo, page])
 
   useEffect(() => { fetchReservations() }, [fetchReservations])
-  useEffect(() => { setPage(1) }, [status])
+  useEffect(() => { setPage(1) }, [status, propertyId, checkInFrom, checkInTo])
 
   const { items, total, totalPages, limit } = result
 
@@ -55,7 +75,7 @@ export default function Reservations() {
         subtitle={loading || !app ? '…' : t(total === 1 ? 'reservations.subtitleOne' : 'reservations.subtitleOther', { count: total, app: app.name })}
       />
 
-      <div className="mb-5 max-w-xs">
+      <div className="mb-5 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl">
         <SelectField<StatusFilter>
           label={t('reservations.filterStatus')}
           value={status}
@@ -69,6 +89,17 @@ export default function Reservations() {
             { value: 'expired', label: t('reservations.statusExpired') },
           ]}
         />
+        <SelectField<string>
+          label={t('reservations.filterProperty')}
+          value={propertyId}
+          onChange={setPropertyId}
+          options={[
+            { value: ALL_PROPERTIES, label: t('reservations.allProperties') },
+            ...properties.map((p) => ({ value: p._id, label: getPreviewTitle(p.translations) })),
+          ]}
+        />
+        <TextField label={t('reservations.checkInFrom')} type="date" value={checkInFrom} onChange={setCheckInFrom} dir="ltr" />
+        <TextField label={t('reservations.checkInTo')} type="date" value={checkInTo} onChange={setCheckInTo} dir="ltr" />
       </div>
 
       {loading ? (
@@ -105,7 +136,7 @@ export default function Reservations() {
                 <AdminTableRow key={reservation._id}>
                   <td className="px-5 py-3">
                     <span className="font-medium text-foreground">{guest?.name ?? '—'}</span>
-                    <p className="text-xs text-(--color-text-tertiary)">{guest?.email}</p>
+                    <p className="text-xs text-(--color-text-tertiary)">{guest?.contactEmail}</p>
                   </td>
                   <td className="px-5 py-3 text-(--color-text-tertiary)">
                     {property?.translations ? getPreviewTitle(property.translations) : (property?.slug ?? '—')}

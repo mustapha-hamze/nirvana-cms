@@ -56,6 +56,7 @@ export async function registerFrontendUser(req: Request, res: Response) {
 
   const user = await User.create({
     email: tenantEmail,
+    contactEmail: email.toString().toLowerCase().trim(),
     password: password.toString(),
     name: name.toString().trim(),
     role: ROLES.WEBSITE_USER,

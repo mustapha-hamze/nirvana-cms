@@ -1,11 +1,17 @@
+import { toast } from 'sonner'
 import { useState, useEffect, useCallback } from 'react'
 import { useOutletContext, useParams, Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { AdminOutletContext } from '../../components/AdminLayout'
-import { BackIcon } from '../../components/icons'
+import { BackIcon, CheckCircleIcon, XCircleIcon, BanIcon } from '../../components/icons'
 import ReservationStatusBadge from '../../components/ui/ReservationStatusBadge'
+import ReservationActionModal from '../../components/booking/ReservationActionModal'
+import ConfirmModal from '../../components/ui/ConfirmModal'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { useAppSelector } from '../../store/hooks'
+import { selectUser } from '../../store/authSlice'
+import { isAppAdmin } from '../../utils/permissions'
 import { getPreviewTitle } from '../../utils/translations'
 import type { ReservationDetail as ReservationDetailType, ReservationGuestRef, ReservationPropertyRef, ReservationUnitTypeRef } from '../../types/booking'
 import { useLocale } from '../../i18n/useLocale'
@@ -18,9 +24,14 @@ export default function ReservationDetail() {
   const { app } = useOutletContext<AdminOutletContext>()
   const { reservationId } = useParams<{ reservationId: string }>()
   const { t } = useLocale()
+  const user = useAppSelector(selectUser)
+  const canManage = !!app && isAppAdmin(user, app._id)
   const [reservation, setReservation] = useState<ReservationDetailType | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [showApprove, setShowApprove] = useState(false)
+  const [showReject, setShowReject] = useState(false)
+  const [showCancel, setShowCancel] = useState(false)
 
   const fetchReservation = useCallback(async () => {
     if (!reservationId) return
@@ -51,6 +62,28 @@ export default function ReservationDetail() {
         </Button>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('reservations.detailTitle')}</h1>
         {reservation && <ReservationStatusBadge status={reservation.status} />}
+        {reservation && canManage && (
+          <div className="flex items-center gap-2 ms-2">
+            {reservation.status === 'pending_approval' && (
+              <>
+                <Button type="button" size="sm" className="h-7 px-2.5 text-xs gap-1.5" onClick={() => setShowApprove(true)}>
+                  <CheckCircleIcon size={13} />
+                  {t('reservations.approve')}
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs gap-1.5" onClick={() => setShowReject(true)}>
+                  <XCircleIcon size={13} />
+                  {t('reservations.reject')}
+                </Button>
+              </>
+            )}
+            {(reservation.status === 'pending_approval' || reservation.status === 'approved') && (
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs gap-1.5 text-destructive hover:text-destructive" onClick={() => setShowCancel(true)}>
+                <BanIcon size={13} />
+                {t('reservations.cancel')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -114,7 +147,7 @@ export default function ReservationDetail() {
               <CardContent className="px-5 space-y-1">
                 <h2 className="text-sm font-semibold text-foreground mb-2">{t('reservations.guestDetails')}</h2>
                 <p className="text-sm font-medium text-foreground">{guest?.name}</p>
-                <p className="text-xs text-(--color-text-tertiary)">{guest?.email}</p>
+                <p className="text-xs text-(--color-text-tertiary)">{guest?.contactEmail}</p>
               </CardContent>
             </Card>
 
@@ -135,6 +168,49 @@ export default function ReservationDetail() {
           </div>
         </div>
       ) : null}
+
+      {showApprove && reservation && (
+        <ConfirmModal
+          title={t('reservations.approveConfirmTitle')}
+          message={t('reservations.approveConfirmMessage')}
+          confirmLabel={t('reservations.approveConfirmLabel')}
+          loadingLabel={t('common.saving')}
+          onConfirm={async () => {
+            await api.patch(`/reservations/${reservation._id}/approve`)
+            toast.success(t('reservations.approveSuccess'))
+            fetchReservation()
+          }}
+          onClose={() => setShowApprove(false)}
+        />
+      )}
+      {showReject && reservation && (
+        <ReservationActionModal
+          title={t('reservations.rejectConfirmTitle')}
+          subtitle={t('reservations.rejectConfirmMessage')}
+          confirmLabel={t('reservations.rejectConfirmLabel')}
+          danger
+          onClose={() => setShowReject(false)}
+          onConfirm={async (message) => {
+            await api.patch(`/reservations/${reservation._id}/reject`, { message: message || undefined })
+            toast.success(t('reservations.rejectSuccess'))
+            fetchReservation()
+          }}
+        />
+      )}
+      {showCancel && reservation && (
+        <ReservationActionModal
+          title={t('reservations.cancelConfirmTitle')}
+          subtitle={t('reservations.cancelConfirmMessage')}
+          confirmLabel={t('reservations.cancelConfirmLabel')}
+          danger
+          onClose={() => setShowCancel(false)}
+          onConfirm={async (message) => {
+            await api.patch(`/reservations/${reservation._id}/cancel`, { message: message || undefined })
+            toast.success(t('reservations.cancelSuccess'))
+            fetchReservation()
+          }}
+        />
+      )}
     </div>
   )
 }
