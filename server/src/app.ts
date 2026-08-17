@@ -15,6 +15,13 @@ import authorRoutes from './routes/authorRoutes.js'
 import menuRoutes from './routes/menuRoutes.js'
 import menuCategoryRoutes from './routes/menuCategoryRoutes.js'
 import menuItemRoutes from './routes/menuItemRoutes.js'
+import accommodationPropertyRoutes from './routes/accommodationPropertyRoutes.js'
+import amenityRoutes from './routes/amenityRoutes.js'
+import stayUnitTypeRoutes from './routes/stayUnitTypeRoutes.js'
+import stayUnitRoutes from './routes/stayUnitRoutes.js'
+import rateCalendarRoutes from './routes/rateCalendarRoutes.js'
+import { availabilityCalendarRouter, availabilityBlockRouter } from './routes/availabilityRoutes.js'
+import reservationRoutes from './routes/reservationRoutes.js'
 import frontendRoutes from './routes/frontendRoutes.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -129,6 +136,14 @@ export function createApp() {
   app.use('/api/menus', menuRoutes)
   app.use('/api/menu-categories', menuCategoryRoutes)
   app.use('/api/menu-items', menuItemRoutes)
+  app.use('/api/accommodation-properties', accommodationPropertyRoutes)
+  app.use('/api/amenities', amenityRoutes)
+  app.use('/api/stay-unit-types', stayUnitTypeRoutes)
+  app.use('/api/stay-units', stayUnitRoutes)
+  app.use('/api/rate-calendar', rateCalendarRoutes)
+  app.use('/api/availability-calendar', availabilityCalendarRouter)
+  app.use('/api/availability-blocks', availabilityBlockRouter)
+  app.use('/api/reservations', reservationRoutes)
   app.use('/api/frontend', publicCors, frontendRoutes)
 
   app.use((err: any, req: Request, res: Response, next: NextFunction) => {
