@@ -612,11 +612,95 @@ Element shapes:
 
 
 ================================================================================
+ BOOKING / ACCOMMODATION
+================================================================================
+Guests get their own login, separate from staff — a WebsiteUser account,
+scoped to exactly this application via ?appKey=. Staff admin-panel JWTs are
+NOT valid here and vice versa.
+
+#B1  POST /api/frontend/auth/register?appKey=KEY
+     Body: { "email", "password" (>=8 chars), "name" }
+     -> 201 { token, user: { _id, name, role, applications, status, ... } }
+        (no "email" field in the response — the stored value is namespaced
+        per application internally, not the address you registered with)
+     409 if that email is already registered under this application.
+
+#B2  POST /api/frontend/auth/login?appKey=KEY
+     Body: { "email", "password" }
+     -> 200 { token, user }
+     401 on bad credentials, 403 if the account is inactive.
+
+#B3  GET /api/frontend/auth/me?appKey=KEY
+     Header: Authorization: Bearer <token>
+     -> 200 { user }
+
+#B4  GET /api/frontend/accommodations?appKey=KEY&page=&limit=
+     -> paginated list (see envelope above) of active properties:
+        { publicId, slug, title, description, currency, checkInTime,
+          checkOutTime, address, location }
+
+#B5  GET /api/frontend/accommodations/:slugOrPublicId?appKey=KEY
+     -> property detail (adds houseRules, cancellationPolicy) plus
+        unitTypes: [ { publicId, slug, title, description, rules, type,
+          basePrice, currency, maxGuests, adults, children, bedrooms,
+          bathrooms, beds, images, amenities: [{publicId, icon, title}] } ]
+     404 if no active property matches.
+
+#B6  GET /api/frontend/booking/search?appKey=KEY
+     Query: checkIn, checkOut (YYYY-MM-DD, both or neither), adults,
+       children, type (one of the accommodation types), amenities (repeat
+       for multiple, by publicId), minPrice, maxPrice, property
+       (publicId or slug), page, limit
+     -> paginated list of matching unit types, each with an embedded
+        `property` summary. Availability here is a live check but, like any
+        search, can go stale by the time you quote/submit — see #B7/#B8.
+
+#B7  POST /api/frontend/booking/quote?appKey=KEY
+     Body: { "unitType": publicId, "checkIn", "checkOut",
+             "guests": { "adults", "children" } }
+     -> 200 { checkIn, checkOut, nights, guests, nightlyPrices: [{date,price}],
+              subtotal, taxes, fees, discount, total, currency,
+              available: boolean, unavailableNights: [{date, reason}] }
+     Read-only — never creates a reservation. No login required (a guest can
+     preview an invoice before creating an account). Re-validated again,
+     strictly, at #B8 — a quote showing available:true is not a hold.
+     400 on bad dates/capacity/min-max-nights, 404 on unknown unitType.
+
+#B8  POST /api/frontend/booking/reservations?appKey=KEY
+     Header: Authorization: Bearer <token>   (from #B2/#B1 — required)
+     Body: { "unitType": publicId, "checkIn", "checkOut",
+             "guests": { "adults", "children" }, "customerNote"? }
+     -> 201, always status "pending_approval" regardless of anything in the
+        request. 409 if the dates are no longer available (re-checked at
+        write time — see BOOKING_MODULE.md's Concurrency section).
+
+#B9  GET /api/frontend/booking/my-reservations?appKey=KEY&page=&limit=
+     Header: Authorization: Bearer <token>
+     -> paginated list of the logged-in guest's own reservations only.
+
+#B10 GET /api/frontend/booking/my-reservations/:id?appKey=KEY
+     Header: Authorization: Bearer <token>
+     -> reservation detail + `events` (status timeline: eventType, message,
+        createdAt — no internal actor/metadata). 404 if the id doesn't
+        belong to this guest (never distinguishes "not yours" from
+        "doesn't exist").
+
+Reservation shape (returned by #B8/#B9/#B10) deliberately excludes
+adminNote, approvedBy/rejectedBy/cancelledBy, and isDeleted — those are
+admin-panel-only fields, never sent to the public API.
+
+
+================================================================================
  ERROR RESPONSES — QUICK REFERENCE
 ================================================================================
 400  { "message": "appKey is required" }
 400  { "message": "lang must be one of: en, fr" }
 400  { "message": "sortBy must be one of: title, publishedAt" }
+400  { "message": "checkOut must be after checkIn" }               // #B7/#B8
+409  { "message": "Selected dates are no longer available for this accommodation" }  // #B8
+404  { "message": "Accommodation not found" }                       // #B5
+404  { "message": "Accommodation type not found" }                  // #B6/#B7/#B8
+404  { "message": "Reservation not found" }                         // #B10
 400  { "message": "sortOrder must be one of: asc, desc" }
 404  { "message": "Application not found" }       // bad/inactive appKey
 404  { "message": "Content not found" }            // #5, bad id/slug/lang or unpublished

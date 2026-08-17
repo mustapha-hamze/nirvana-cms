@@ -196,6 +196,125 @@ export function shapeMenuItem(
   return shaped;
 }
 
+interface AccommodationPropertyTranslation {
+  langKey: string;
+  title: string;
+  description: string;
+  houseRules: string;
+  cancellationPolicy: string;
+}
+
+interface AccommodationPropertyLike {
+  publicId: string;
+  slug: string;
+  currency: string;
+  checkInTime: string;
+  checkOutTime: string;
+  address: unknown;
+  location: unknown;
+  translations: AccommodationPropertyTranslation[];
+}
+
+// `detail` adds houseRules/cancellationPolicy — long-form text only the
+// property detail page needs, kept off the list endpoint's response.
+export function shapeAccommodationProperty(
+  property: AccommodationPropertyLike,
+  langKey: string,
+  { detail = false }: { detail?: boolean } = {},
+) {
+  const translation = pickTranslation(property.translations, langKey);
+  const shaped: Record<string, unknown> = {
+    publicId: property.publicId,
+    slug: property.slug,
+    title: translation?.title ?? "",
+    description: translation?.description ?? "",
+    currency: property.currency,
+    checkInTime: property.checkInTime,
+    checkOutTime: property.checkOutTime,
+    address: property.address,
+    location: property.location,
+  };
+  if (detail) {
+    shaped.houseRules = translation?.houseRules ?? "";
+    shaped.cancellationPolicy = translation?.cancellationPolicy ?? "";
+  }
+  return shaped;
+}
+
+interface AmenityTranslation {
+  langKey: string;
+  title: string;
+}
+
+interface AmenityLike {
+  publicId: string;
+  icon: string;
+  translations: AmenityTranslation[];
+}
+
+export function shapeAmenity(amenity: AmenityLike, langKey: string) {
+  const translation = pickTranslation(amenity.translations, langKey);
+  return { publicId: amenity.publicId, icon: amenity.icon || "", title: translation?.title ?? "" };
+}
+
+interface StayUnitTypeTranslation {
+  langKey: string;
+  title: string;
+  description: string;
+  rules: string;
+  slug: string;
+}
+
+interface StayUnitTypeLike {
+  publicId: string;
+  slug: string;
+  type: string;
+  basePrice: number;
+  currency: string;
+  maxGuests: number;
+  adults: number;
+  children: number;
+  bedrooms: number;
+  bathrooms: number;
+  beds: number;
+  images: string[];
+  amenities: AmenityLike[];
+  translations: StayUnitTypeTranslation[];
+}
+
+// `detail` adds `rules` — kept off the search/list shape the same way
+// AccommodationProperty's long-form fields are.
+export function shapeStayUnitType(
+  unitType: StayUnitTypeLike,
+  langKey: string,
+  { detail = false }: { detail?: boolean } = {},
+) {
+  const translation = pickTranslation(unitType.translations, langKey);
+  const shaped: Record<string, unknown> = {
+    publicId: unitType.publicId,
+    // Falls back to the top-level denormalized slug if this language has no
+    // translation (shouldn't happen — every translation carries its own
+    // slug — but keeps the response well-formed if data predates a schema
+    // change rather than surfacing an empty string URL segment).
+    slug: translation?.slug ?? unitType.slug,
+    title: translation?.title ?? "",
+    description: translation?.description ?? "",
+    type: unitType.type,
+    basePrice: unitType.basePrice,
+    currency: unitType.currency,
+    maxGuests: unitType.maxGuests,
+    adults: unitType.adults,
+    children: unitType.children,
+    bedrooms: unitType.bedrooms,
+    bathrooms: unitType.bathrooms,
+    beds: unitType.beds,
+    images: unitType.images ?? [],
+    amenities: (unitType.amenities ?? []).map((a) => shapeAmenity(a, langKey)),
+  };
+  if (detail) shaped.rules = translation?.rules ?? "";
+  return shaped;
+}
+
 export function shapePage(
   page: any,
   detail: any,
