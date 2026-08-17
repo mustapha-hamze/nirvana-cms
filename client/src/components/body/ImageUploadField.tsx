@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
-import { uploadContentImage, uploadPageImage, uploadAuthorImage, uploadMenuCategoryImage, uploadMenuItemImage } from '../../api/client'
+import { uploadContentImage, uploadPageImage, uploadAuthorImage, uploadMenuCategoryImage, uploadMenuItemImage, uploadStayUnitTypeImage } from '../../api/client'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 import { useLocale } from '../../i18n/useLocale'
 
@@ -18,6 +18,7 @@ const UPLOAD_BY_DOMAIN = {
   author: uploadAuthorImage,
   menuCategory: uploadMenuCategoryImage,
   menuItem: uploadMenuItemImage,
+  stayUnitType: uploadStayUnitTypeImage,
 } as const
 
 type ImageDomain = keyof typeof UPLOAD_BY_DOMAIN
