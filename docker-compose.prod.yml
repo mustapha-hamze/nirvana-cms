@@ -1,0 +1,93 @@
+# Production stack from prebuilt images — see DEPLOY.md. Standalone file
+# (not an override of docker-compose.yml, which stays the local build-from-
+# source workflow). Run every command with:
+#   docker compose --env-file .env.production -f docker-compose.prod.yml <cmd>
+#
+# Own project name so its volumes (nirvana-cms-prod_*) never collide with a
+# local `docker compose up` in the same checkout.
+name: nirvana-cms-prod
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?set in .env.production}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set in .env.production}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:?set in .env.production}
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - nirvana-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # No `ports:` — private to nirvana-net.
+
+  server:
+    image: ${SERVER_IMAGE:?set SERVER_IMAGE in .env.production}
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      # Host nginx -> client nginx -> server (see server/src/app.ts).
+      TRUST_PROXY_HOPS: "2"
+    volumes:
+      - server-storage:/app/storage
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - nirvana-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:5001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # No `ports:` — reached only through the client container's nginx.
+
+  client:
+    image: ${CLIENT_IMAGE:?set CLIENT_IMAGE in .env.production}
+    restart: unless-stopped
+    ports:
+      # Loopback only — host nginx (deploy/nginx/*.conf) is the public edge.
+      # Avoids host 80/443 (host nginx) and 3000 (Forgejo).
+      - "127.0.0.1:${CLIENT_HOST_PORT:-8080}:80"
+    depends_on:
+      - server
+    networks:
+      - nirvana-net
+
+  # One-off scripts (SuperAdmin init, migrations) — server/Dockerfile's
+  # `script-runner` stage. Same role as server-init in docker-compose.yml.
+  #   docker compose --env-file .env.production -f docker-compose.prod.yml \
+  #     run --rm server-init npx tsx scripts/<name>.ts
+  server-init:
+    image: ${SERVER_TOOLS_IMAGE:-set-SERVER_TOOLS_IMAGE-in-env-production}
+    profiles: ["tools"]
+    env_file:
+      - .env.production
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - nirvana-net
+
+networks:
+  nirvana-net:
+    driver: bridge
+
+volumes:
+  mongo-data:
+  server-storage:

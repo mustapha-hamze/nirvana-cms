@@ -1,6 +1,7 @@
 # Docker
 
-Local/single-VPS deployment via Docker Compose. Three services: `client` (nginx serving the
+Local/single-VPS deployment via Docker Compose (builds from source). For production from
+prebuilt images behind host nginx, see `DEPLOY.md`. Three services: `client` (nginx serving the
 built Vite app, reverse-proxying API/storage requests), `server` (the Express API, run with
 plain Node — see "Why the server runs on Node" below), and `mongo`.
 

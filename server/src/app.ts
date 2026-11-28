@@ -82,7 +82,13 @@ export function createApp() {
   // express-rate-limit's default per-IP key generator throws
   // ERR_ERL_UNEXPECTED_X_FORWARDED_FOR on every request through
   // authRateLimiter as soon as it sees that header with trust proxy unset.
-  app.set('trust proxy', 1)
+  //
+  // TRUST_PROXY_HOPS raises that count when more trusted proxies sit in
+  // front (docker-compose.prod.yml sets 2: host nginx -> client nginx ->
+  // here). Too low and every request keys the rate limiters on the inner
+  // proxy's address, so one user can lock out everyone. Must be parsed to a
+  // number — Express reads a string as a list of trusted addresses instead.
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1)
 
   // `crossOriginResourcePolicy` overrides helmet's default `same-origin`:
   // both /api/frontend and /storage are deliberately meant to be loaded by

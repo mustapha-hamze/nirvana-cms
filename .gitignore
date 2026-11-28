@@ -28,3 +28,6 @@ admin.crt.txt
 /e2e/playwright-report/
 
 /nirvana-cms-backup
+
+# Production env file (see DEPLOY.md / .env.production.example).
+.env.production
