@@ -36,7 +36,7 @@ export default defineConfig({
   // webServer command used to mean two real tsc/vite builds contending for
   // CPU on a shared, low-core CI runner (plus Chrome/Mongo already running),
   // which could push build time alone past even a generous timeout. In CI,
-  // ci.yml's e2e job now builds both apps as explicit prior steps (full CPU
+  // .forgejo/workflows/ci.yml's e2e job builds both apps as explicit prior steps (full CPU
   // each, no contention) — here the command just starts the already-built
   // artifacts, so these timeouts are headroom, not a contention budget.
   // Locally there's no prebuild step, so the command still builds inline —

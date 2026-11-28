@@ -12,8 +12,11 @@ export const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
 export const CLIENT_URL = `http://127.0.0.1:${CLIENT_PORT}`;
 
 // Isolated from the dev database (nirvana-cms) — same local Mongo instance,
-// separate database name, dropped and reseeded on every run.
-export const MONGO_URI = "mongodb://127.0.0.1:27017/nirvana-cms-e2e";
+// separate database name, dropped and reseeded on every run. Only the host is
+// overridable (CI's Mongo service is reached by name); the database name and
+// test credentials below stay fixed so this can't be pointed at a real DB.
+const MONGO_HOST = process.env.E2E_MONGO_HOST || "127.0.0.1";
+export const MONGO_URI = `mongodb://${MONGO_HOST}:27017/nirvana-cms-e2e`;
 export const JWT_SECRET = "e2e-test-jwt-secret-not-for-production";
 export const JWT_EXPIRES_IN = "1h";
 
