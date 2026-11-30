@@ -13,6 +13,18 @@ name: CI
 # GitHub-hosted action this used to need (setup-bun) is gone; Node and Bun
 # come from the image. Network still needed at run time: data.forgejo.org
 # (actions) and the npm registry (bun install inside jobs and Dockerfiles).
+#
+# Images are pulled anonymously (public packages). For a private registry,
+# see the README: job/service pulls need `credentials:` blocks added here —
+# not added by default, because the runner fails a job whose credentials
+# evaluate to empty — while build base-image pulls use the optional login
+# in the docker-build step below.
+#
+# Docker access: the runner sets DOCKER_HOST and a host-gateway alias
+# runner-wide, so EVERY job here (and any other workflow on this runner) can
+# drive the runner's Docker-in-Docker daemon, not just docker-build. That
+# daemon is not the VPS host's, but it is privileged; treat anything that
+# can run a workflow on this runner as trusted. See the README.
 
 on:
   push:
@@ -91,15 +103,11 @@ jobs:
   docker-build:
     name: Docker build validation
     runs-on: ubuntu-latest
-    # Talks to the runner's Docker-in-Docker daemon over TCP (never the VPS
-    # host's socket): host-gateway, seen from a job container, is the DinD
-    # container itself. Only this job gets daemon access. Requires DinD's
-    # dockerd to listen on tcp 2375 — see .forgejo/ci-image/README.md.
+    # Uses the runner-wide DOCKER_HOST (the runner's Docker-in-Docker
+    # daemon, never the VPS host socket) — nothing job-specific here; see
+    # the header note on who else can reach that daemon.
     container:
       image: git.nirvanacore.ir/nirvanaadmin/nirvana-ci:1
-      options: --add-host=dind.internal:host-gateway
-    env:
-      DOCKER_HOST: tcp://dind.internal:2375
     steps:
       - uses: https://data.forgejo.org/actions/checkout@v4
 
@@ -114,12 +122,30 @@ jobs:
       # never reads env_file or requires real secrets; only `up`/`run` do.
       # Base images from the instance registry (Docker Hub is blocked); the
       # Dockerfiles default to the Docker Hub names for local builds.
+      #
+      # BuildKit pulls these with credentials sent by this step's docker CLI,
+      # so a private registry needs a login here (a login made anywhere else
+      # — the runner, the DinD container — is not used). Skipped when the
+      # secrets are unset (public packages). The token goes in on stdin from
+      # a shell builtin (not argv, not logged; secrets are masked) into a
+      # throwaway DOCKER_CONFIG deleted when the step exits.
       - name: Build client + server images
-        run: >-
-          docker compose build
-          --build-arg BUN_IMAGE=git.nirvanacore.ir/nirvanaadmin/bun:1
-          --build-arg NODE_IMAGE=git.nirvanacore.ir/nirvanaadmin/node:22-slim
-          --build-arg NGINX_IMAGE=git.nirvanacore.ir/nirvanaadmin/nginx:1.27-alpine
+        env:
+          REGISTRY_USER: ${{ secrets.CI_REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.CI_REGISTRY_TOKEN }}
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          if [ -n "$REGISTRY_TOKEN" ]; then
+            printf '%s' "$REGISTRY_TOKEN" | docker login git.nirvanacore.ir --username "$REGISTRY_USER" --password-stdin
+          else
+            echo "CI_REGISTRY_TOKEN not set: pulling base images anonymously"
+          fi
+          unset REGISTRY_TOKEN
+          docker compose build \
+            --build-arg BUN_IMAGE=git.nirvanacore.ir/nirvanaadmin/bun:1 \
+            --build-arg NODE_IMAGE=git.nirvanacore.ir/nirvanaadmin/node:22-slim \
+            --build-arg NGINX_IMAGE=git.nirvanacore.ir/nirvanaadmin/nginx:1.27-alpine
 
   # Separate job: real full-stack Playwright tests (build + boot server and
   # client, seed a Mongo database, drive a real browser), a much heavier and
