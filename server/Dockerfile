@@ -1,17 +1,20 @@
-# syntax=docker/dockerfile:1
-#
 # Built with the repo root as context (see docker-compose.yml's
 # `build.context: .` / `build.dockerfile: server/Dockerfile`), so COPY paths
 # below are relative to the repo root, not this file's directory.
 
+# Base images are build args so CI can pull mirrored copies (see
+# .forgejo/ci-image/README.md); the defaults are the usual Docker Hub images.
+ARG BUN_IMAGE=oven/bun:1
+ARG NODE_IMAGE=node:22-slim
+
 # ---- deps: install ALL dependencies (incl. dev — tsc is needed to build) ----
-FROM oven/bun:1 AS deps
+FROM ${BUN_IMAGE} AS deps
 WORKDIR /app
 COPY server/package.json server/bun.lock ./
 RUN bun install --frozen-lockfile
 
 # ---- build: compile TypeScript (src -> dist) ----
-FROM oven/bun:1 AS build
+FROM ${BUN_IMAGE} AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY server/ ./
@@ -30,13 +33,13 @@ RUN bun run build
 # safe because node:22-slim shares the same Debian/glibc base as oven/bun:1,
 # so no native-binary mismatch (this stage doesn't need sharp anyway, but
 # staying consistent with the `runner` stage's reasoning below).
-FROM node:22-slim AS script-runner
+FROM ${NODE_IMAGE} AS script-runner
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY server/ ./
 
 # ---- prod-deps: production-only dependencies for the runtime image ----
-FROM oven/bun:1 AS prod-deps
+FROM ${BUN_IMAGE} AS prod-deps
 WORKDIR /app
 COPY server/package.json server/bun.lock ./
 RUN bun install --frozen-lockfile --production
@@ -46,7 +49,7 @@ RUN bun install --frozen-lockfile --production
 # prebuilt native binary is selected at install time for the installing
 # image's libc, and prod-deps just installed it under glibc. Swapping this
 # stage to an Alpine (musl) image would make that binary fail to load here.
-FROM node:22-slim AS runner
+FROM ${NODE_IMAGE} AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 

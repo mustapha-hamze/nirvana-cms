@@ -4,25 +4,23 @@ name: CI
 # Git remote; nothing under .github/workflows). CI only: no image publishing,
 # no deployment, no secrets used anywhere in this file.
 #
-# Runner requirements (one-time admin setup, not done by this workflow):
-# - A Forgejo Runner (docker backend) registered with the `ubuntu-latest`
-#   label, mapped to an amd64 Ubuntu image that has Node.js, apt, git and the
-#   docker CLI + compose plugin, e.g.
-#     ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-24.04
-#   (amd64 because Playwright's `chrome` channel is Google Chrome stable,
-#   which has no linux/arm64 build.)
-# - `container.docker_host: automount` in the runner config, only needed by
-#   the docker-build job (it runs `docker compose build` from inside the job
-#   container).
-# - Outbound access to data.forgejo.org (mirrored actions), github.com
-#   (oven-sh/setup-bun), npm/bun registries, Docker Hub and Playwright's
-#   browser CDN.
+# Runner requirements (one-time admin setup, not done by this workflow) are
+# in .forgejo/ci-image/README.md. In short: every job runs in the prebuilt
+# CI image below (Node 22, Bun, docker CLI, Google Chrome — built from
+# data.forgejo.org bases), and every other image (Mongo service, Dockerfile
+# bases) is pulled from the Forgejo instance's own registry, never Docker Hub
+# or GHCR, which the runner's Docker-in-Docker daemon can't reach. The only
+# GitHub-hosted action this used to need (setup-bun) is gone; Node and Bun
+# come from the image. Network still needed at run time: data.forgejo.org
+# (actions) and the npm registry (bun install inside jobs and Dockerfiles).
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  # Manual runs, e.g. to validate a feature branch before opening a PR.
+  workflow_dispatch:
 
 # Cancel a run that's superseded by a newer push to the same branch/PR,
 # rather than letting stale runs keep going alongside the new one.
@@ -38,24 +36,18 @@ jobs:
   checks:
     name: Typecheck, test, lint, build
     runs-on: ubuntu-latest
+    container:
+      image: git.nirvanacore.ir/nirvanaadmin/nirvana-ci:1
     steps:
       # Fully qualified URLs: the instance's DEFAULT_ACTIONS_URL can change,
       # and data.forgejo.org mirrors these upstream actions.
       - uses: https://data.forgejo.org/actions/checkout@v4
 
-      # server's test script (jest via --experimental-vm-modules) and the
-      # scripts/ one-offs need a real Node.js binary, separate from Bun —
-      # Bun is the package manager/build tool here, not the app's runtime
-      # (see DOCKER.md's "Why the server runs on Node, not Bun"). Version
-      # matches server/package.json's engines.node.
-      - uses: https://data.forgejo.org/actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      # Not mirrored on data.forgejo.org — fetched from GitHub directly.
-      - uses: https://github.com/oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
+      # No setup-node/setup-bun: the CI image ships Node 22 (real Node —
+      # jest via --experimental-vm-modules and scripts/ need it; Bun is only
+      # the package manager/build tool, see DOCKER.md) and Bun 1.3.14.
+      - name: Toolchain versions
+        run: node --version && bun --version
 
       # Speeds up re-downloads/re-extracts only — it doesn't change what
       # gets installed (--frozen-lockfile below still resolves strictly
@@ -99,11 +91,19 @@ jobs:
   docker-build:
     name: Docker build validation
     runs-on: ubuntu-latest
+    # Talks to the runner's Docker-in-Docker daemon over TCP (never the VPS
+    # host's socket): host-gateway, seen from a job container, is the DinD
+    # container itself. Only this job gets daemon access. Requires DinD's
+    # dockerd to listen on tcp 2375 — see .forgejo/ci-image/README.md.
+    container:
+      image: git.nirvanacore.ir/nirvanaadmin/nirvana-ci:1
+      options: --add-host=dind.internal:host-gateway
+    env:
+      DOCKER_HOST: tcp://dind.internal:2375
     steps:
       - uses: https://data.forgejo.org/actions/checkout@v4
 
-      # Fails fast with a clear message if the runner wasn't configured with
-      # `docker_host: automount` (no socket) or the image lacks the CLI.
+      # Fails fast with a clear message if the DinD daemon isn't reachable.
       - name: Check Docker access
         run: |
           docker version
@@ -112,8 +112,14 @@ jobs:
       # No .env needed and none is created here — `docker compose build`
       # only builds images (each service's own tsc/vite build steps), it
       # never reads env_file or requires real secrets; only `up`/`run` do.
+      # Base images from the instance registry (Docker Hub is blocked); the
+      # Dockerfiles default to the Docker Hub names for local builds.
       - name: Build client + server images
-        run: docker compose build
+        run: >-
+          docker compose build
+          --build-arg BUN_IMAGE=git.nirvanacore.ir/nirvanaadmin/bun:1
+          --build-arg NODE_IMAGE=git.nirvanacore.ir/nirvanaadmin/node:22-slim
+          --build-arg NGINX_IMAGE=git.nirvanacore.ir/nirvanaadmin/nginx:1.27-alpine
 
   # Separate job: real full-stack Playwright tests (build + boot server and
   # client, seed a Mongo database, drive a real browser), a much heavier and
@@ -123,6 +129,8 @@ jobs:
   e2e:
     name: Playwright E2E tests
     runs-on: ubuntu-latest
+    container:
+      image: git.nirvanacore.ir/nirvanaadmin/nirvana-ci:1
     env:
       # playwright.config.ts switches to "start prebuilt artifacts, never
       # reuse a server" on CI; set explicitly rather than relying on the
@@ -137,7 +145,7 @@ jobs:
       # Throwaway, unauthenticated, per-job Mongo — never a shared or
       # production database. The runner waits for the health check.
       mongo:
-        image: mongo:7
+        image: git.nirvanacore.ir/nirvanaadmin/mongo:7
         options: >-
           --health-cmd="mongosh --quiet --eval \"db.adminCommand('ping')\""
           --health-interval=10s
@@ -146,13 +154,10 @@ jobs:
     steps:
       - uses: https://data.forgejo.org/actions/checkout@v4
 
-      - uses: https://data.forgejo.org/actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - uses: https://github.com/oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
+      # Chrome is baked into the CI image (no Playwright/Google CDN download
+      # at run time); fail fast here if the image is wrong.
+      - name: Toolchain versions
+        run: node --version && bun --version && google-chrome --version
 
       - uses: https://data.forgejo.org/actions/cache@v4
         with:
@@ -173,21 +178,8 @@ jobs:
       - name: Install server dependencies
         run: bun install --cwd server --frozen-lockfile
 
-      # Browser binary cache only — the OS-level --with-deps apt packages
-      # below aren't part of this cache directory and still install fresh
-      # on every run, so a cache miss just means a slower download.
-      - uses: https://data.forgejo.org/actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-
-      # playwright.config.ts's project and e2e/global-setup.ts's manual
-      # browser launch both use channel: 'chrome' (real Google Chrome, not
-      # the default open-source Chromium build) — `chrome`, not `chromium`,
-      # is the channel that needs installing here to match. Needs root +
-      # apt in the job container (true for docker-backed runner labels).
-      - name: Install Chrome + OS dependencies
-        run: npx playwright install --with-deps chrome
+      # playwright.config.ts and e2e/global-setup.ts use channel: 'chrome'
+      # (real Google Chrome), installed with its OS deps in the CI image.
 
       # Built as explicit, sequential steps (each gets full CPU) rather than
       # inline inside playwright.config.ts's webServer commands — see that
