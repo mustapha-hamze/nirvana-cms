@@ -1,3 +1,6 @@
 ssh -i ~/.ssh/my-server -o IdentitiesOnly=yes root@178.239.151.41 [19011989mh1989]
 
 git push forgejo
+
+
+912ed4f51990c4c63293b06b0caa7a7ee32c27fb
